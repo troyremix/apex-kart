@@ -1,8 +1,10 @@
 import * as THREE from 'three';
+import { buildDriver01 } from './driver01.js';
+import { combineFixedParts } from './geometryBatch.js';
 import { createAirfoilWing, createSweptTube, createTireGeometry, loftAutomotiveHull } from './meshSculptor.js';
 
 /**
- * V5 Bespoke 6-Chassis KartRider Automotive Builder.
+ * V6 Bespoke 6-Chassis KartRider Automotive Builder.
  * Every single one of the 6 karts has a COMPLETELY DIFFERENT 3D body silhouette,
  * wheel-arch packaging, headlight styling, rear wing/booster architecture, and deploy animation:
  *  1. vanguard  (尖锋): Trident F1 fighter-jet sharp nose + enclosed angled fenders + V-scissor wing + triple thrusters
@@ -117,6 +119,13 @@ function makeMaterials(kartConfig, textureFactory) {
   const carbon = textureFactory.getCarbonTextures();
 
   return {
+    livery: kartConfig.id === 'vanguard' ? textureFactory.createStylizedClearcoatMaterial({
+      map: textureFactory.getKartLivery(kartConfig).map, roughness: 0.22,
+      metalness: 0.20, clearcoat: 1, rimStrength: 0.12,
+    }) : null,
+    number: kartConfig.id === 'vanguard' ? new THREE.MeshStandardMaterial({
+      map: textureFactory.getPilotNumber(), alphaTest: 0.4, roughness: 0.43,
+    }) : null,
     primary: textureFactory.createStylizedClearcoatMaterial({
       color: pal.primary,
       metalness: 0.24,
@@ -250,6 +259,7 @@ function buildDriverAndCockpit(bodyPivot, kartConfig, mats, tf, { seatY = 0.48, 
 
   // Sculpted bucket seat + dark cockpit liner
   const seatBack = new THREE.Mesh(new THREE.BoxGeometry(0.46, 0.46, 0.10), mats.carbon);
+  seatBack.name = 'seat-back';
   seatBack.position.set(0, seatY + 0.16, seatZ - 0.24);
   seatBack.rotation.x = -0.22;
   bodyPivot.add(seatBack);
@@ -261,6 +271,7 @@ function buildDriverAndCockpit(bodyPivot, kartConfig, mats, tf, { seatY = 0.48, 
 
   const steerRim = new THREE.Mesh(new THREE.TorusGeometry(0.145, 0.024, 10, 24), mats.carbon);
   steerRim.scale.set(1.18, 0.85, 1.0);
+  steerRim.name = 'steering-rim';
   const steerCenter = new THREE.Mesh(new THREE.CylinderGeometry(0.052, 0.052, 0.045, 12), mats.gunmetal);
   steerCenter.rotation.x = Math.PI * 0.5;
   steeringWheelPivot.add(steerRim, steerCenter);
@@ -269,7 +280,22 @@ function buildDriverAndCockpit(bodyPivot, kartConfig, mats, tf, { seatY = 0.48, 
   const screenShape = [[-0.14, 0], [0.18, 0], [0.04, 0.22], [-0.16, 0.18]];
   const windscreen = new THREE.Mesh(extrudeSide(screenShape, 0.56, 0.015), mats.glass);
   windscreen.position.set(0, seatY + 0.16, windscreenZ);
+  if (kartConfig.id === 'vanguard') {
+    windscreen.scale.set(1.15, 0.68, 0.76);
+    windscreen.position.z += 0.072;
+    mats.glass.opacity = 0.50;
+    const spoke = new THREE.Mesh(new THREE.BoxGeometry(0.32, 0.036, 0.034), mats.gunmetal);
+    steeringWheelPivot.add(spoke);
+    const hub = new THREE.Mesh(new THREE.CylinderGeometry(0.036, 0.036, 0.20, 12), mats.carbon);
+    hub.rotation.x = Math.PI / 2;
+    hub.position.z = 0.11;
+    steeringWheelPivot.add(hub);
+  }
   bodyPivot.add(windscreen);
+
+  if (kartConfig.id === 'vanguard') {
+    return buildDriver01(bodyPivot, steeringWheelPivot, seatY, seatZ, mats, mats.number);
+  }
 
   // Driver character
   const driverTorso = new THREE.Group();
@@ -358,10 +384,14 @@ function buildDriverAndCockpit(bodyPivot, kartConfig, mats, tf, { seatY = 0.48, 
   return { driverTorso, driverHead, steeringWheelPivot };
 }
 
-function buildWheels(root, bodyPivot, kartConfig, mats, wheelSpec) {
+function buildWheels(root, kartConfig, mats, wheelSpec, tf) {
   const bp = kartConfig.blueprint;
   const pal = kartConfig.palette;
   const tireMat = new THREE.MeshStandardMaterial({ color: '#181c24', roughness: 0.84, metalness: 0.06 });
+  if (kartConfig.id === 'vanguard') {
+    tireMat.map = tf.getTireTexture('#7393ac');
+    if (tireMat.map) tireMat.color.set('#d0d8e6');
+  }
   const rimMat = new THREE.MeshPhysicalMaterial({ color: pal.rim, metalness: 0.88, roughness: 0.15, clearcoat: 0.8 });
   const rotorMat = new THREE.MeshStandardMaterial({ color: '#94a3b8', metalness: 0.9, roughness: 0.25 });
   const caliperMat = new THREE.MeshStandardMaterial({ color: pal.caliper, metalness: 0.35, roughness: 0.25 });
@@ -413,6 +443,7 @@ function buildWheels(root, bodyPivot, kartConfig, mats, wheelSpec) {
     caliper.position.set(signX * wd.w * 0.05, wd.r * 0.18, -wd.r * 0.24);
     steerPivot.add(caliper);
 
+    combineFixedParts(spinGroup);
     if (wd.front) frontSteerPivots.push(steerPivot);
     wheelSpinMeshes.push({ mesh: spinGroup, radius: wd.r });
   }
@@ -434,7 +465,8 @@ function buildVanguardChassis(bodyPivot, mats, wingLeftPivot, wingRightPivot, th
     { z:  1.25, yBase: 0.28, halfW: 0.24, topH: 0.18, botH: 0.10, crown: 0.55, chine: 0.48, deckPinch: 0.40, cockpitDip: 0.0 },
     { z:  1.74, yBase: 0.22, halfW: 0.08, topH: 0.06, botH: 0.05, crown: 0.65, chine: 0.55, deckPinch: 0.25, cockpitDip: 0.0 },
   ];
-  const mono = new THREE.Mesh(loftAutomotiveHull(hullStations, { longitudinalSegments: 30, radialSegments: 24 }), mats.primary);
+  const mono = new THREE.Mesh(loftAutomotiveHull(hullStations, { longitudinalSegments: 30, radialSegments: 24 }), mats.livery);
+  mono.name = 'vanguard-hull';
   mono.castShadow = true;
   bodyPivot.add(mono);
 
@@ -451,10 +483,6 @@ function buildVanguardChassis(bodyPivot, mats, wingLeftPivot, wingRightPivot, th
   floor.position.y = 0.15;
   bodyPivot.add(floor);
 
-  // Central cobalt fighter-jet spear crest running down the sharp nose
-  const spearSide = [[0.50, 0.63], [1.24, 0.46], [1.70, 0.26], [1.58, 0.21], [0.48, 0.53]];
-  bodyPivot.add(new THREE.Mesh(extrudeSide(spearSide, 0.16, 0.015), mats.secondary));
-
   // Fighter-jet front wing tusks (ahead of front wheels!), mid-waist sidepods (between wheels!), & F1 double-wishbones!
   for (const s of [-1, 1]) {
     // Forward-jutting saber front wing blade (z = 1.26..1.66, strictly ahead of front wheel!)
@@ -466,8 +494,9 @@ function buildVanguardChassis(bodyPivot, mats, wingLeftPivot, wingRightPivot, th
     bodyPivot.add(tusk);
 
     // Front wing vertical aero endplate + glowing cyan leading edge
-    const fEndplate = new THREE.Mesh(new THREE.BoxGeometry(0.045, 0.22, 0.38), mats.primary);
-    fEndplate.position.set(s * 0.96, 0.30, 1.46);
+    const vane = [[-0.21, -0.117],[-0.18, 0.161],[-0.055, 0.171],[0.202, 0.032],[0.204, -0.11]];
+    const fEndplate = new THREE.Mesh(extrudeSide(vane, 0.052, 0.014), mats.primary);
+    fEndplate.position.set(s * 0.995, 0.274, 1.458);
     bodyPivot.add(fEndplate);
 
     const edge = new THREE.Mesh(new THREE.BoxGeometry(0.66, 0.038, 0.055), mats.accent);
@@ -484,6 +513,12 @@ function buildVanguardChassis(bodyPivot, mats, wingLeftPivot, wingRightPivot, th
     pod.castShadow = true;
     bodyPivot.add(pod);
 
+    // Number plates sit just outside the angled sidepods.
+    const badge = new THREE.Mesh(new THREE.PlaneGeometry(0.35, 0.18), mats.number);
+    badge.position.set(s*1.018, 0, -0.09);
+    badge.rotation.y = s*Math.PI/2;
+    pod.add(badge);
+
     // Dark carbon radiator intake scoop on front of sidepod
     const intake = new THREE.Mesh(new THREE.BoxGeometry(0.36, 0.16, 0.08), mats.grille);
     intake.position.set(s * 0.72, 0.39, 0.45);
@@ -497,6 +532,12 @@ function buildVanguardChassis(bodyPivot, mats, wingLeftPivot, wingRightPivot, th
     blueSlash.position.y = 0.54;
     blueSlash.rotation.z = -s * 0.10;
     bodyPivot.add(blueSlash);
+    for (let i = 0; i < 3; i++) {
+      const vent = new THREE.Mesh(new THREE.BoxGeometry(0.255, 0.015, 0.039), mats.grille);
+      vent.position.set(s*0.731, 0.53, -0.19 + i*0.089);
+      vent.rotation.set(0, -s*0.19, -s*0.10);
+      bodyPivot.add(vent);
+    }
 
     // Authentic exposed F1 carbon double-wishbone suspension arms to front & rear hubs!
     for (const [wz, wy, bx] of [[0.88, 0.33, 0.34], [-0.88, 0.38, 0.46]]) {
@@ -511,47 +552,87 @@ function buildVanguardChassis(bodyPivot, mats, wingLeftPivot, wingRightPivot, th
 
     // Sharp slanted eagle-eye headlights nestled on the nose shoulders
     const hlBox = new THREE.Mesh(new THREE.BoxGeometry(0.28, 0.075, 0.14), mats.grille);
-    hlBox.position.set(s * 0.34, 0.36, 1.24);
-    hlBox.rotation.set(0.20, -s * 0.44, -s * 0.12);
+    hlBox.position.set(s * 0.283, 0.346, 1.218);
+    hlBox.rotation.set(-0.22, s * 0.44, s * 0.14);
     bodyPivot.add(hlBox);
-    const hl = new THREE.Mesh(new THREE.BoxGeometry(0.24, 0.04, 0.05), mats.headlight);
-    hl.position.set(s * 0.35, 0.365, 1.29);
-    hl.rotation.set(0.20, -s * 0.44, -s * 0.12);
+    const hl = new THREE.Mesh(new THREE.BoxGeometry(0.227, 0.045, 0.027), mats.headlight);
+    hl.quaternion.copy(hlBox.quaternion);
+    hl.position.set(0, 0, 0.073).applyQuaternion(hl.quaternion).add(hlBox.position);
     bodyPivot.add(hl);
 
-    // Sharp V-angled rear LED tail blades
-    const tl = new THREE.Mesh(new THREE.BoxGeometry(0.32, 0.055, 0.05), mats.taillight);
-    tl.position.set(s * 0.40, 0.58, -1.52);
-    tl.rotation.z = s * 0.18;
-    bodyPivot.add(tl);
+    // Individual tail lamp housings frame the three exhausts.
+    const cowl = new THREE.Mesh(new THREE.SphereGeometry(1, 16, 10), mats.secondary);
+    cowl.scale.set(0.24, 0.193, 0.215);
+    cowl.position.set(s*0.367, 0.566, -1.394);
+    bodyPivot.add(cowl);
+    const tail = new THREE.Mesh(new THREE.BoxGeometry(0.275, 0.046, 0.056), mats.taillight);
+    tail.position.set(s*0.445, 0.635, -1.568);
+    tail.rotation.z = s*0.19;
+    bodyPivot.add(tail);
+    const sill = new THREE.Mesh(new THREE.BoxGeometry(0.44, 0.1, 0.147), mats.gunmetal);
+    sill.position.set(s*0.388, 0.259, -1.52);
+    sill.rotation.z = s*0.135;
+    bodyPivot.add(sill);
+    const lip = new THREE.Mesh(new THREE.BoxGeometry(0.346, 0.024, 0.023), mats.accent);
+    lip.position.set(s*0.394, 0.269, -1.597);
+    lip.rotation.z = s*0.135;
+    bodyPivot.add(lip);
+  }
+  const diffuser = new THREE.Mesh(new THREE.BoxGeometry(1.05, 0.129, 0.091), mats.grille);
+  diffuser.position.set(0, 0.217, -1.512);
+  bodyPivot.add(diffuser);
+  for (let i = -2; i <= 2; i++) {
+    const vane = new THREE.Mesh(new THREE.BoxGeometry(0.029, 0.126, 0.174), mats.gunmetal);
+    vane.position.set(i*0.176, 0.191, -1.56);
+    vane.rotation.z = -i*0.12;
+    bodyPivot.add(vane);
   }
 
-  // Fighter-jet V-scissor twin rear wings (deploy outward on nitro!) + anchored carbon support pylons
-  wingLeftPivot.position.set(-0.22, 0.78, -1.24);
-  wingRightPivot.position.set(0.22, 0.78, -1.24);
-  const vBladeGeo = createAirfoilWing({ span: 0.94, chord: 0.32, thickness: 0.05, camber: 0.03, sweep: 0.24, arch: 0.02 });
-  for (const [piv, s] of [[wingLeftPivot, -1], [wingRightPivot, 1]]) {
-    const pylon = new THREE.Mesh(new THREE.BoxGeometry(0.06, 0.34, 0.24), mats.gunmetal);
-    pylon.position.set(s * 0.14, -0.08, -0.02);
-    pylon.rotation.z = -s * 0.26;
-    piv.add(pylon);
-    const blade = new THREE.Mesh(vBladeGeo, mats.secondary);
-    blade.position.set(s * 0.42, 0.16, -0.06);
-    blade.rotation.set(0.08, -s * 0.12, -s * 0.30);
+  // Both pylons, blades and endplates move in their wing's local frame.
+  const span = 0.94, sweep = 0.24;
+  const bladeGeo = createAirfoilWing({span, chord: 0.32, thickness: 0.05, camber: 0.03, sweep, arch: 0.02});
+  const plateGeo = extrudeSide([[-0.2,-0.096],[-0.187,0.104],[-0.095,0.144],[0.19,0.045],[0.2,-0.078]], 0.048, 0.013);
+  for (const [pivot,s] of [[wingLeftPivot,-1],[wingRightPivot,1]]) {
+    pivot.position.set(s*0.22, 0.78, -1.24);
+    const pylon = new THREE.Mesh(new THREE.BoxGeometry(0.092, 0.405, 0.19), mats.gunmetal);
+    pylon.position.set(s*0.146, -0.061, -0.064);
+    pylon.rotation.z = -s*0.315;
+    pylon.name = 'pylon';
+    pivot.add(pylon);
+
+    const blade = new THREE.Mesh(bladeGeo, mats.secondary);
+    blade.position.set(s*0.39,0.118,-0.029);
+    blade.rotation.set(0.1,-s*0.05,s*0.124);
+    blade.name = 'airfoil';
     blade.castShadow = true;
-    piv.add(blade);
-    const tip = new THREE.Mesh(new THREE.BoxGeometry(0.04, 0.18, 0.34), mats.primary);
-    tip.position.set(s * 0.84, 0.30, -0.14);
-    piv.add(tip);
-    const led = new THREE.Mesh(new THREE.BoxGeometry(0.05, 0.04, 0.28), mats.ledAccent);
-    led.position.set(s * 0.85, 0.32, -0.14);
-    piv.add(led);
+    pivot.add(blade);
+
+    const end = new THREE.Mesh(plateGeo, mats.primary);
+    end.name = 'endplate';
+    end.position.set(s*(span/2-0.012),0.01,-sweep);
+    blade.add(end);
+    const led = new THREE.Mesh(new THREE.BoxGeometry(0.073, 0.046, 0.14), mats.ledAccent);
+    led.position.set(0, 0.049, -0.146);
+    end.add(led);
+    const slash = new THREE.Mesh(new THREE.BoxGeometry(0.009, 0.038, 0.287), mats.secondary);
+    slash.position.set(s*0.036,0.008,0);
+    slash.rotation.x = 0.17;
+    end.add(slash);
   }
 
   // Triple plasma thrusters
   addThrusterPod(bodyPivot, mats, -0.32, 0.46, -1.36, 0.13, thrusterPods, flameMeshes);
   addThrusterPod(bodyPivot, mats,  0.00, 0.56, -1.38, 0.15, thrusterPods, flameMeshes);
   addThrusterPod(bodyPivot, mats,  0.32, 0.46, -1.36, 0.13, thrusterPods, flameMeshes);
+  for (const pod of thrusterPods) {
+    const r = pod.userData.baseX === 0 ? 0.15 : 0.13;
+    const shroud = new THREE.Mesh(new THREE.TorusGeometry(r, 0.022, 7, 20), mats.secondary);
+    shroud.position.z = -0.288;
+    pod.add(shroud);
+    const rim = new THREE.Mesh(new THREE.TorusGeometry(r*0.995, 0.01, 6, 20), mats.accent);
+    rim.position.z = -0.326;
+    pod.add(rim);
+  }
 }
 
 // =============================================================================
@@ -573,10 +654,9 @@ function buildCloudNineChassis(bodyPivot, mats, wingLeftPivot, wingRightPivot, t
   bodyPivot.add(shell);
 
   // Cute smiling front intake & sky-blue curved chin lip
-  const smileGrille = new THREE.Mesh(new THREE.TorusGeometry(0.36, 0.06, 12, 24, Math.PI), mats.grille);
-  smileGrille.position.set(0, 0.25, 1.48);
-  smileGrille.rotation.z = Math.PI;
-  bodyPivot.add(smileGrille);
+  const smile = [-1, -0.5, 0, 0.5, 1].map(t =>
+    new THREE.Vector3(t*0.232, 0.256 + t*t*0.041, 1.597 - t*t*0.028));
+  bodyPivot.add(new THREE.Mesh(createSweptTube(smile, 0.021, 16, 8), mats.grille));
 
   const frontLip = new THREE.Mesh(new THREE.TorusGeometry(0.64, 0.055, 12, 28, Math.PI), mats.secondary);
   frontLip.rotation.x = Math.PI * 0.5;
@@ -628,7 +708,12 @@ function buildCloudNineChassis(bodyPivot, mats, wingLeftPivot, wingRightPivot, t
 
     // Rounded cute glowing pink/red tail rings
     const tailRing = new THREE.Mesh(new THREE.TorusGeometry(0.11, 0.028, 10, 22), mats.taillight);
-    tailRing.position.set(s * 0.56, 0.58, -1.42);
+    const socket = new THREE.Mesh(new THREE.CylinderGeometry(0.148, 0.148, 0.145, 24), mats.gunmetal);
+    socket.rotation.x = Math.PI/2;
+    socket.position.set(s*0.545, 0.56, -1.411);
+    bodyPivot.add(socket);
+    tailRing.name = 'tail-ring';
+    tailRing.position.set(s * 0.545, 0.56, -1.499);
     bodyPivot.add(tailRing);
   }
 
@@ -1046,16 +1131,17 @@ function buildPhantomChassis(bodyPivot, mats, wingLeftPivot, wingRightPivot, thr
   const sharkSide = [
     [-1.46, 0.52],
     [-1.40, 1.18],
-    [-0.36, 0.98],
-    [-0.28, 0.62],
+    [-0.48, 1.003],
+    [-0.33, 0.62],
   ];
   const sharkFin = new THREE.Mesh(extrudeSide(sharkSide, 0.06, 0.012), mats.secondary);
+  sharkFin.name = 'dorsal-fin';
   sharkFin.castShadow = true;
   bodyPivot.add(sharkFin);
 
   // Glowing cyan laser ridge tracing the exact top spine of the dorsal shark fin!
-  const finEdge = new THREE.Mesh(new THREE.BoxGeometry(0.072, 0.042, 1.06), mats.ledAccent);
-  finEdge.position.set(0, 1.09, -0.88);
+  const finEdge = new THREE.Mesh(new THREE.BoxGeometry(0.072, 0.042, 0.94), mats.ledAccent);
+  finEdge.position.set(0, 1.099, -0.94);
   finEdge.rotation.x = 0.19;
   bodyPivot.add(finEdge);
 
@@ -1271,8 +1357,10 @@ export function buildKartModel(kartConfig, textureFactory) {
       break;
   }
 
-  const { driverTorso, driverHead, steeringWheelPivot } = buildDriverAndCockpit(bodyPivot, kartConfig, mats, textureFactory, cockpitOpts);
-  const { frontSteerPivots, wheelSpinMeshes } = buildWheels(root, bodyPivot, kartConfig, mats, wheelLayout);
+  const { driverTorso, driverHead, steeringWheelPivot, updateArms } = buildDriverAndCockpit(bodyPivot, kartConfig, mats, textureFactory, cockpitOpts);
+  const { frontSteerPivots, wheelSpinMeshes } = buildWheels(root, kartConfig, mats, wheelLayout, textureFactory);
+  combineFixedParts(bodyPivot);
+  combineFixedParts(steeringWheelPivot);
 
   // Store baseline wing pivot transforms for clean transform-boost deployment!
   const wlBase = wingLeftPivot.position.clone();
@@ -1292,6 +1380,7 @@ export function buildKartModel(kartConfig, textureFactory) {
       polygonOffsetUnits: -4,
     })
   );
+  shadowPlane.name = 'contact-shadow';
   shadowPlane.rotation.x = -Math.PI * 0.5;
   shadowPlane.position.y = 0.055;
   root.add(shadowPlane);
@@ -1323,6 +1412,7 @@ export function buildKartModel(kartConfig, textureFactory) {
     wingRightPivot,
     driverHead,
     driverTorso,
+    steeringWheelPivot,
     frontSteerPivots,
     wheelSpinMeshes,
     auraMesh,
@@ -1364,6 +1454,8 @@ export function buildKartModel(kartConfig, textureFactory) {
       driverHead.rotation.y += (headTargetY - driverHead.rotation.y) * Math.min(1, dt * 9);
       driverTorso.rotation.z += (torsoLeanZ - driverTorso.rotation.z) * Math.min(1, dt * 9);
       driverTorso.rotation.x += (torsoPitchX - driverTorso.rotation.x) * Math.min(1, dt * 8);
+
+      updateArms?.();
 
       // Smooth KartRider Nitro wing/pod transformation relative to each chassis's bespoke baseline!
       const targetDeploy = boostIntensity > 0.08 || skillActive ? 1.0 : 0.0;

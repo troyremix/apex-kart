@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { buildHighwayTown } from './highwayTown.js';
 
 /**
  * Builds complete 3D stereoscopic track geometry, 3D beveled curbs, guardrails,
@@ -8,6 +9,7 @@ import * as THREE from 'three';
 export function buildTrackWorld(trackSpline, textureFactory, propBuilder) {
   const cfg = trackSpline.config;
   const group = new THREE.Group();
+  const harbour = cfg.id === 'highway';
   group.name = `track_world_${cfg.id}`;
 
   const animatedItems = [];
@@ -20,9 +22,9 @@ export function buildTrackWorld(trackSpline, textureFactory, propBuilder) {
     color: '#ffffff',
     map: roadTex.map,
     roughnessMap: roadTex.roughnessMap,
-    roughness: cfg.theme === 'neotokyo' || cfg.theme === 'glacier' || cfg.theme === 'celestial' ? 0.35 : 0.78,
+    roughness: harbour ? 0.97 : cfg.theme === 'neotokyo' || cfg.theme === 'glacier' || cfg.theme === 'celestial' ? 0.35 : 0.78,
     metalness: cfg.theme === 'celestial' ? 0.28 : cfg.theme === 'neotokyo' ? 0.22 : 0.06,
-    envMapIntensity: cfg.theme === 'neotokyo' || cfg.theme === 'glacier' ? 1.45 : 0.9,
+    envMapIntensity: harbour ? 0.46 : cfg.theme === 'neotokyo' || cfg.theme === 'glacier' ? 1.45 : 0.9,
   });
 
   const deckMat = new THREE.MeshStandardMaterial({
@@ -53,7 +55,7 @@ export function buildTrackWorld(trackSpline, textureFactory, propBuilder) {
     roughness: 0.55,
     metalness: 0.1,
   });
-  const railMat = textureFactory.createStylizedClearcoatMaterial({
+  const railMat = harbour ? new THREE.MeshStandardMaterial({color: '#c0ced3', roughness: 0.63}) : textureFactory.createStylizedClearcoatMaterial({
     color: cfg.theme === 'neotokyo' ? '#101829' : cfg.theme === 'caldera' ? '#2c2224' : '#e2e8f0',
     metalness: 0.45,
     roughness: 0.28,
@@ -61,7 +63,7 @@ export function buildTrackWorld(trackSpline, textureFactory, propBuilder) {
     rimColor: cfg.accent,
     rimStrength: 0.25,
   });
-  const railGlowMat = new THREE.MeshStandardMaterial({
+  const railGlowMat = harbour ? new THREE.MeshStandardMaterial({color: '#195180', roughness: 0.47}) : new THREE.MeshStandardMaterial({
     color: cfg.accent,
     emissive: cfg.accent,
     emissiveIntensity: 1.9,
@@ -298,9 +300,9 @@ export function buildTrackWorld(trackSpline, textureFactory, propBuilder) {
   // -------------------------------------------------------
   // 7. THEMED GROUND / OCEAN / LAVA / CLOUDS + LANDMARKS
   // -------------------------------------------------------
-  buildEnvironmentGroundAndLandmarks(group, trackSpline, propBuilder, animatedItems);
+  const town = buildEnvironmentGroundAndLandmarks(group, trackSpline, propBuilder, animatedItems);
 
-  return { group, animatedItems };
+  return { group, animatedItems, ...town };
 }
 
 function makeBasisMatrix(left, up, forward) {
@@ -439,12 +441,15 @@ function buildEnvironmentGroundAndLandmarks(group, trackSpline, propBuilder, ani
   const cz = (trackSpline.bounds.minZ + trackSpline.bounds.maxZ) * 0.5;
 
   // Stylized Ocean / Valley / Lava / Glacier / Cloud floor plane with rich tiled texture
-  const groundGeo = new THREE.PlaneGeometry(2400, 2400, 48, 48);
+  const harbour = cfg.id === 'highway';
+  const groundGeo = harbour ? new THREE.PlaneGeometry(945, 875) : new THREE.PlaneGeometry(2400, 2400, 1, 1);
   groundGeo.rotateX(-Math.PI * 0.5);
-  const groundTex = propBuilder.tf.getGroundEnvTexture(cfg.groundMode);
+  const groundTex = harbour ? null : propBuilder.tf.getGroundEnvTexture(cfg.groundMode);
 
   let groundMat;
-  if (cfg.groundMode === 'ocean') {
+  if (harbour) {
+    groundMat = new THREE.MeshStandardMaterial({ color: '#8ac360', roughness: 0.91 });
+  } else if (cfg.groundMode === 'ocean') {
     groundMat = new THREE.MeshPhysicalMaterial({
       color: '#ffffff',
       map: groundTex,
@@ -507,6 +512,11 @@ function buildEnvironmentGroundAndLandmarks(group, trackSpline, propBuilder, ani
   groundMesh.position.set(cx, cfg.groundY, cz);
   groundMesh.receiveShadow = true;
   group.add(groundMesh);
+
+  if (harbour) {
+    groundMesh.position.set(284 - 945 / 2, 0, 875 / 2 - 246);
+    return buildHighwayTown(group, trackSpline, propBuilder.tf, animatedItems);
+  }
 
   // Span Arches along designated spline T positions
   for (const archT of cfg.archPositions || []) {

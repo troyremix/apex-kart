@@ -227,10 +227,12 @@ export class TextureFactory {
       g.stroke();
     });
 
-    // Nose number badge (near v=0.82, u=0 / u=1)
+    // Positive Z points to the bottom of the image when the hood faces the
+    // camera. Flip just the badge vertically, keeping the side numbers upright.
     const drawNoseBadge = (cx) => {
       ctx.save();
-      ctx.translate(cx, H * 0.80);
+      ctx.translate(cx, H * 0.288);
+      ctx.scale(1, -1);
       ctx.fillStyle = '#090e1c';
       ctx.beginPath();
       ctx.roundRect(-54, -36, 108, 72, 14);
@@ -247,6 +249,13 @@ export class TextureFactory {
     };
     drawNoseBadge(0);
     drawNoseBadge(W);
+
+    if (kartConfig.id === 'vanguard') {
+      // Keep both caps solid and paint the hood without a separate intersecting mesh.
+      ctx.fillStyle = p.secondary;
+      ctx.fillRect(0, 0, W, 13);
+      ctx.fillRect(0, H-13, W, 13);
+    }
 
     // Emissive LED aero accent strips + headlights + brake light bar
     const drawEmissiveSym = (fn) => {
@@ -284,6 +293,28 @@ export class TextureFactory {
     const res = { map, emissiveMap };
     this.cache.set(key, res);
     return res;
+  }
+
+  getPilotNumber() {
+    if (this.cache.has('number01')) return this.cache.get('number01');
+    const canvas = this._makeCanvas(384, 288);
+    if (!canvas) return null;
+    const ctx = canvas.getContext('2d');
+    ctx.beginPath();
+    ctx.roundRect(9, 9, 366, 270, 72);
+    ctx.fillStyle = '#1550c9';
+    ctx.fill();
+    ctx.strokeStyle = '#f2fcff';
+    ctx.lineWidth = 16;
+    ctx.stroke();
+    ctx.font = 'italic 900 232px Arial, sans-serif';
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.fillStyle = '#ffffff';
+    ctx.fillText('01', 184, 161, 313);
+    const tex = this._wrapTexture(canvas);
+    this.cache.set('number01', tex);
+    return tex;
   }
 
   getTireTexture(accentColor = '#38bdf8') {
@@ -359,8 +390,8 @@ export class TextureFactory {
     for (let i = 0; i < 6500; i++) {
       const x = rand() * S;
       const y = rand() * S;
-      const w = 2 + rand() * 5;
-      const alpha = 0.04 + rand() * 0.08;
+      const w = theme === 'village' ? 1.5 + rand() * 3.5 : 2 + rand() * 5;
+      const alpha = theme === 'village' ? 0.024 + rand() * 0.047 : 0.04 + rand() * 0.08;
       ctx.fillStyle = rand() > 0.5 ? `rgba(255,255,255,${alpha})` : `rgba(0,0,0,${alpha * 1.4})`;
       ctx.fillRect(x, y, w, w * 1.6);
     }

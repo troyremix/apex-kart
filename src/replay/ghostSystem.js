@@ -28,11 +28,18 @@ export class GhostSystem {
       if (typeof localStorage === 'undefined') return false;
       const existing = GhostSystem.loadRecord(trackId);
       const isNewBest = !existing || totalTime < existing.totalTime;
+      // Race results have no trajectory. Keep the fastest actual replay,
+      // even if an eight-car race has a better overall result.
+      const previousReplay = existing?.replayTime ?? existing?.totalTime;
+      const hasReplay = existing?.frames?.length > 2;
+      const replaceReplay = frames?.length > 2 && (!hasReplay || totalTime < previousReplay);
       const payload = {
         totalTime: isNewBest ? totalTime : existing.totalTime,
         bestLap: existing ? Math.min(existing.bestLap || Infinity, bestLap) : bestLap,
         kartId: isNewBest ? kartId : existing.kartId,
-        frames: isNewBest ? frames : existing.frames,
+        frames: replaceReplay ? frames : (existing?.frames || []),
+        replayTime: replaceReplay ? totalTime : (hasReplay ? previousReplay : null),
+        replayKart: replaceReplay ? kartId : (existing?.replayKart ?? existing?.kartId),
         updatedAt: Date.now(),
       };
       localStorage.setItem(STORAGE_PREFIX + trackId, JSON.stringify(payload));
@@ -46,6 +53,7 @@ export class GhostSystem {
     this.recording = [];
     this.sampleAccum = 0;
     const rec = GhostSystem.loadRecord(trackId);
+    this.playbackKart = rec?.replayKart ?? rec?.kartId;
     this.playbackFrames = rec && Array.isArray(rec.frames) && rec.frames.length > 2 ? rec.frames : null;
   }
 
@@ -80,6 +88,10 @@ export class GhostSystem {
     });
     kartModelRoot.traverse((obj) => {
       if (obj.isMesh) {
+        if (obj.name === 'contact-shadow') {
+          obj.visible = false;
+          return;
+        }
         obj.material = ghostMat;
         obj.castShadow = false;
         obj.receiveShadow = false;
@@ -88,6 +100,7 @@ export class GhostSystem {
     kartModelRoot.visible = !!this.playbackFrames;
     scene.add(kartModelRoot);
     this.ghostMesh = kartModelRoot;
+    this.updatePlayback(0, 0);
   }
 
   /**

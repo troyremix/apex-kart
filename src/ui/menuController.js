@@ -65,7 +65,8 @@ function generateFallbackCover(track) {
 }
 
 export class MenuController {
-  constructor({ onSelectKart, onPreviewBoost, onStartRace, onToggleSound }) {
+  constructor({ onQualityChange, onSelectKart, onPreviewBoost, onStartRace, onToggleSound }) {
+    this.onQualityChange = onQualityChange;
     this.onSelectKart = onSelectKart;
     this.onPreviewBoost = onPreviewBoost;
     this.onStartRace = onStartRace;
@@ -193,6 +194,15 @@ export class MenuController {
       }
     });
 
+    const quality = document.getElementById('btn-quality');
+    let smooth = false;
+    quality.addEventListener('click', () => {
+      smooth = !smooth;
+      this.onQualityChange(smooth);
+      quality.textContent = smooth ? '画质 · 流畅' : '画质 · 精细';
+      quality.title = smooth ? '切换至精细模式，恢复高清渲染和抗锯齿' : '切换至流畅模式，降低 3D 渲染分辨率';
+    });
+
     const soundBtn = document.getElementById('btn-sound-menu');
     soundBtn.addEventListener('click', () => {
       const on = this.onToggleSound ? this.onToggleSound() : true;
@@ -310,7 +320,8 @@ export class MenuController {
     });
 
     const img = document.getElementById('track-detail-img');
-    img.src = t.thumbFile;
+    img.src = t.previewFile || t.thumbFile;
+    img.alt = t.name + ' · 游戏内实景';
     img.onerror = () => {
       img.onerror = null;
       img.src = generateFallbackCover(t);

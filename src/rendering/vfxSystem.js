@@ -26,7 +26,7 @@ export class VFXSystem {
     sparkGeo.setAttribute('position', new THREE.BufferAttribute(this.sparkPos, 3));
     sparkGeo.setAttribute('color', new THREE.BufferAttribute(this.sparkCol, 3));
     const sparkMat = new THREE.PointsMaterial({
-      size: 0.65,
+      size: 0.29,
       map: textureFactory.getSoftGlowSprite(),
       vertexColors: true,
       transparent: true,
@@ -84,6 +84,14 @@ export class VFXSystem {
   }
 
   configureTheme(particleKind) {
+    // The garage and sunny tracks also need to clear the previous race.
+    const zeroM = new THREE.Matrix4().makeScale(0, 0, 0);
+    for (let i = 0; i < this.maxSkids; i++) this.skidInst.setMatrixAt(i, zeroM);
+    this.skidInst.instanceMatrix.needsUpdate = true;
+    this.skidAccum = 0;
+    this.sparkLife.fill(0);
+    this.sparkCol.fill(0);
+    this.sparkPoints.geometry.attributes.color.needsUpdate = true;
     this.ambientKind = particleKind || 'none';
     if (this.ambientKind === 'none') {
       this.ambientPoints.visible = false;
@@ -109,12 +117,6 @@ export class VFXSystem {
       this.ambientSeeds[i * 3 + 1] = Math.random() * 48 - 4;
       this.ambientSeeds[i * 3 + 2] = (Math.random() - 0.5) * 140;
     }
-
-    // Clear skidmarks for new race
-    const zeroM = new THREE.Matrix4().makeScale(0, 0, 0);
-    for (let i = 0; i < this.maxSkids; i++) this.skidInst.setMatrixAt(i, zeroM);
-    this.skidInst.instanceMatrix.needsUpdate = true;
-    this.sparkLife.fill(0);
   }
 
   spawnSpark(pos, vel, hexColor, life = 0.36) {

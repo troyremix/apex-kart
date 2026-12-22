@@ -40,11 +40,11 @@ function test(name, fn) {
   }
 }
 
-console.log('=== APEX KART V2 Automated Geometry, Complex Track & Handling Verification ===\n');
+console.log('=== APEX KART V6 Automated Geometry, Complex Track & Handling Verification ===\n');
 
-// 1. Verify all 6 V2 Hard-Surface KartRider models
+// 1. Verify all 6 V6 Hard-Surface KartRider models
 const tf = new TextureFactory();
-test('All 6 V2 Hard-Surface KartRider karts build cleanly with zero NaN & transforming nodes', () => {
+test('All 6 V6 Hard-Surface KartRider karts build cleanly with zero NaN & transforming nodes', () => {
   assert.equal(KARTS.length, 6);
   for (const k of KARTS) {
     const rig = buildKartModel(k, tf);
@@ -347,4 +347,7 @@ test('Minimap arrow matches driving vector at all headings, top-down left/right 
   console.log(`      • Minimap 360° arrow parity: dot=1.0000, Highway Turn 1 curv=+${sCorner1.curvature.toFixed(2)} (LEFT), bumper yaw=${kA.angularVel.toFixed(3)} rad/s`);
 });
 
-console.log(`\nCompleted ${passed} V2 automated test suites.`);
+const { checkArt } = await import('./art-check.mjs');
+checkArt(test, tf, propBuilder);
+
+console.log(`\nCompleted ${passed} V6 automated test suites.`);

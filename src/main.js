@@ -3,6 +3,7 @@ import { KARTS, getKartById } from './config/karts.js';
 import { TRACKS, getTrackById } from './config/tracks.js';
 import { TextureFactory } from './assets/textureFactory.js';
 import { buildKartModel } from './assets/kartBuilder.js';
+import { addRivalLod } from './assets/kartLod.js';
 import { PropBuilder } from './assets/propBuilder.js';
 import { TrackSpline } from './track/trackSpline.js';
 import { buildTrackWorld } from './track/trackBuilder.js';
@@ -36,6 +37,8 @@ class ApexKartGame {
 
     // Garage state
     this.garagePodium = null;
+    this.garageModels = new Map();
+    this.garageFrame = null;
     this.garageKartRig = null;
     this.garageOrbitYaw = 0.62;
     this.garageOrbitPitch = 0.22;
@@ -65,6 +68,7 @@ class ApexKartGame {
     this._bindInputs();
 
     this.menu = new MenuController({
+      onQualityChange: smooth => this.sceneMgr.setSmoothMode(smooth),
       onSelectKart: (kartCfg) => this._showGarageKart(kartCfg),
       onPreviewBoost: () => {
         this.sound.unlock();
@@ -94,6 +98,8 @@ class ApexKartGame {
       onNextTrack: () => this._advanceGrandPrix(),
     });
 
+    this.garageControls = document.querySelector('.garage-center-controls');
+    window.addEventListener('resize', () => { this.garageFrame = null; });
     this.enterGarage('garage');
     this._exposeDebugHook();
     requestAnimationFrame((t) => this._loop(t));
@@ -167,18 +173,34 @@ class ApexKartGame {
     this.vfx.configureTheme('none');
     this.sceneMgr.setBoostFX(0);
 
+    this.trackAnimated = [];
+    this.trackSpline = null;
+    this.kartRigs = [];
+    this.aiDrivers = [];
+    this.karts = [];
+    this.playerKart = null;
+    this.ghost.ghostMesh = null;
+    this.garageModels.clear();
+    this.garageKartRig = null;
+    this.garageFrame = null;
     this.garagePodium = this.sceneMgr.buildGarageStage();
     this._showGarageKart(getKartById(this.menu.selectedKartId));
   }
 
   _showGarageKart(kartConfig) {
     if (!this.garagePodium) return;
-    if (this.garageKartRig) {
-      this.garagePodium.remove(this.garageKartRig.root);
+    if (this.garageKartRig) this.garageKartRig.root.visible = false;
+    // Keep at most one rig per model. Hidden rigs still belong to the
+    // podium so that SceneManager.clearWorld disposes all of them together.
+    let rig = this.garageModels.get(kartConfig.id);
+    if (!rig) {
+      rig = buildKartModel(kartConfig, this.tf);
+      rig.root.position.y = 0.24;
+      this.garageModels.set(kartConfig.id, rig);
+      this.garagePodium.add(rig.root);
     }
-    this.garageKartRig = buildKartModel(kartConfig, this.tf);
-    this.garageKartRig.root.position.y = 0.24;
-    this.garagePodium.add(this.garageKartRig.root);
+    rig.root.visible = true;
+    this.garageKartRig = rig;
     this.garageBoostPreviewTimer = 0.85; // Brief welcome flare when switching karts
   }
 
@@ -225,6 +247,10 @@ class ApexKartGame {
     this.menu.hide();
     this.hud.show();
     this.sceneMgr.clearWorld();
+    this.sceneMgr.camera.clearViewOffset();
+    this.sceneMgr.setBoostFX(0);
+    this.garageModels.clear();
+    this.ghost.ghostMesh = null;
     this.garagePodium = null;
     this.garageKartRig = null;
 
@@ -236,6 +262,7 @@ class ApexKartGame {
     const builtTrack = buildTrackWorld(this.trackSpline, this.tf, this.propBuilder);
     this.sceneMgr.worldRoot.add(builtTrack.group);
     this.trackAnimated = builtTrack.animatedItems;
+    this.sceneMgr.updateScenery = builtTrack.updateScenery;
     this.vfx.configureTheme(trackCfg.particleKind);
 
     // Spawn player & AI opponents (or solo + Ghost in Time Trial)
@@ -269,6 +296,7 @@ class ApexKartGame {
           assistMode: true,
         });
         const aiRig = buildKartModel(aiCfg, this.tf);
+        addRivalLod(aiRig, aiCfg.palette);
         this.sceneMgr.worldRoot.add(aiRig.root);
         const laneBias = ((i % 3) - 1) * 0.42;
         const aiCtrl = new AIDriver(aiPhys, this.trackSpline, cfg.difficulty, laneBias);
@@ -290,8 +318,9 @@ class ApexKartGame {
 
     // Ghost replay setup for Time Trial
     this.ghost.startRun(trackCfg.id);
-    if (isTimeTrial) {
-      const ghostRig = buildKartModel(playerKartCfg, this.tf);
+    if (isTimeTrial && this.ghost.playbackFrames) {
+      const ghostRig = buildKartModel(getKartById(this.ghost.playbackKart || playerKartCfg.id), this.tf);
+      ghostRig.updateVisuals(0, {});
       this.ghost.attachGhostMesh(ghostRig.root, this.sceneMgr.worldRoot);
     }
 
@@ -356,7 +385,9 @@ class ApexKartGame {
       qYaw.setFromAxisAngle(upDefault, interpHeading);
       rig.root.quaternion.copy(qTilt).multiply(qYaw);
 
-      rig.updateVisuals(dt, k.getVisualState());
+      const visual = k.getVisualState();
+      rig.updateVisuals(dt, visual);
+      rig.setDistance?.(interpPos.distanceTo(this.playerKart.pos), visual);
     }
   }
 
@@ -483,12 +514,21 @@ class ApexKartGame {
     if (!this.isDraggingGarage) {
       this.garageOrbitYaw += dt * 0.28;
     }
-    const r = this.garageOrbitDist;
+    const camera = this.sceneMgr.camera;
+    if (!this.garageFrame && this.menu.panelGarage.classList.contains('active')) {
+      const rect = this.garageControls.getBoundingClientRect();
+      if (rect.width > 0) {
+        const center = rect.x + rect.width / 2;
+        camera.setViewOffset(innerWidth, innerHeight, innerWidth / 2 - center, 0, innerWidth, innerHeight);
+        this.garageFrame = Math.max(1, innerHeight * 0.91 / rect.width);
+      }
+    }
+    const r = this.garageOrbitDist * (this.garageFrame || 1);
     const camX = Math.sin(this.garageOrbitYaw) * Math.cos(this.garageOrbitPitch) * r;
     const camY = 0.9 + Math.sin(this.garageOrbitPitch) * r;
     const camZ = Math.cos(this.garageOrbitYaw) * Math.cos(this.garageOrbitPitch) * r;
     this.sceneMgr.camera.position.set(camX, camY, camZ);
-    this.sceneMgr.camera.lookAt(0, 0.62, 0);
+    camera.lookAt(0, 0.89, 0);
 
     if (this.garageBoostPreviewTimer > 0) {
       this.garageBoostPreviewTimer = Math.max(0, this.garageBoostPreviewTimer - dt);

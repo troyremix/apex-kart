@@ -12,14 +12,14 @@ export class SceneManager {
 
     this.renderer = new THREE.WebGLRenderer({
       canvas,
-      antialias: true,
+      antialias: false, // only the scene target needs MSAA, not the final fullscreen quad
       powerPreference: 'high-performance',
     });
     this.renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
     this.renderer.setSize(window.innerWidth, window.innerHeight);
     this.renderer.outputColorSpace = THREE.SRGBColorSpace;
     this.renderer.toneMapping = THREE.ACESFilmicToneMapping;
-    this.renderer.toneMappingExposure = 1.06;
+    this.renderer.toneMappingExposure = 0.94;
     this.renderer.shadowMap.enabled = true;
     this.renderer.shadowMap.type = THREE.PCFSoftShadowMap;
 
@@ -61,8 +61,7 @@ export class SceneManager {
     this.scene.add(this.skyDome);
 
     this.envCache = new Map();
-    this.skyTexCache = new Map();
-    this.activeEnvTarget = null;
+    this.skyLoads = new Map();
 
     // Build custom WebGL2 HDR Bloom + Speedline PostFX pipeline
     this._initPostFX();
@@ -81,18 +80,23 @@ export class SceneManager {
   _initPostFX() {
     const w = Math.max(2, Math.floor(window.innerWidth * Math.min(window.devicePixelRatio || 1, 2)));
     const h = Math.max(2, Math.floor(window.innerHeight * Math.min(window.devicePixelRatio || 1, 2)));
-    const halfW = Math.max(2, Math.floor(w * 0.5));
-    const halfH = Math.max(2, Math.floor(h * 0.5));
+    const bloomW = Math.max(2, Math.floor(w / 3));
+    const bloomH = Math.max(2, Math.floor(h / 3));
 
-    // Use rock-solid UnsignedByteType 4x MSAA target (eliminates WebGL2 ANGLE HalfFloat specular firefly flicker!)
-    const rtOpts = {
-      type: THREE.UnsignedByteType,
-      minFilter: THREE.LinearFilter,
-      magFilter: THREE.LinearFilter,
-    };
-    this.rtScene = new THREE.WebGLRenderTarget(w, h, { ...rtOpts, samples: 4 });
-    this.rtBloomA = new THREE.WebGLRenderTarget(halfW, halfH, rtOpts);
-    this.rtBloomB = new THREE.WebGLRenderTarget(halfW, halfH, rtOpts);
+    // Keep highlight detail until the final display conversion. Float MSAA is
+    // optional even on WebGL2 devices that can render to a float texture.
+    const gl = this.renderer.getContext();
+    this.hdr = !!gl.getExtension('EXT_color_buffer_float');
+    const formats = gl.getInternalformatParameter(gl.RENDERBUFFER,
+      this.hdr ? gl.RGBA16F : gl.RGBA8, gl.SAMPLES);
+    this.smoothMode = false;
+    this.maxSamples = Array.from(formats || []).find(n => n <= 4) || 0;
+    this.rtScene = new THREE.WebGLRenderTarget(w, h, {
+      type: this.hdr ? THREE.HalfFloatType : THREE.UnsignedByteType, samples: this.maxSamples,
+    });
+    const rtOpts = { depthBuffer: false };
+    this.rtBloomA = new THREE.WebGLRenderTarget(bloomW, bloomH, rtOpts);
+    this.rtBloomB = new THREE.WebGLRenderTarget(bloomW, bloomH, rtOpts);
 
     this.postCam = new THREE.OrthographicCamera(-1, 1, 1, -1, 0, 1);
     const quadGeo = new THREE.PlaneGeometry(2, 2);
@@ -105,9 +109,9 @@ export class SceneManager {
       }
     `;
 
-    // Pass 1: Bright emissive threshold extraction for clean, flicker-free selective bloom
+    // A smooth knee avoids isolated white pixels sparkling on a moving chassis.
     this.matBright = new THREE.ShaderMaterial({
-      uniforms: { tDiffuse: { value: null }, uThreshold: { value: 0.86 } },
+      uniforms: { tDiffuse: { value: null }, uThreshold: { value: this.hdr ? 1.06 : 0.86 } },
       vertexShader: baseVert,
       fragmentShader: `
         uniform sampler2D tDiffuse;
@@ -116,7 +120,7 @@ export class SceneManager {
         void main() {
           vec3 col = texture2D(tDiffuse, vUv).rgb;
           float lum = dot(col, vec3(0.2126, 0.7152, 0.0722));
-          float soft = smoothstep(uThreshold, 1.0, lum);
+          float soft = smoothstep(uThreshold, ${this.hdr ? '1.70' : '1.0'}, lum);
           gl_FragColor = vec4(col * soft, 1.0);
         }
       `,
@@ -126,7 +130,7 @@ export class SceneManager {
     this.matBlur = new THREE.ShaderMaterial({
       uniforms: {
         tDiffuse: { value: null },
-        uDirection: { value: new THREE.Vector2(1 / halfW, 0) },
+        uDirection: { value: new THREE.Vector2(1 / bloomW, 0) },
       },
       vertexShader: baseVert,
       fragmentShader: `
@@ -149,7 +153,7 @@ export class SceneManager {
       uniforms: {
         tScene: { value: null },
         tBloom: { value: null },
-        uBloomStrength: { value: 0.22 },
+        uBloomStrength: { value: 0.055 },
         uBoost: { value: 0.0 },
         uBoostColor: { value: new THREE.Color('#00e5ff') },
         uTime: { value: 0.0 },
@@ -163,15 +167,6 @@ export class SceneManager {
         uniform vec3 uBoostColor;
         uniform float uTime;
         varying vec2 vUv;
-
-        vec3 acesFilm(vec3 x) {
-          const float a = 2.51;
-          const float b = 0.03;
-          const float c = 2.43;
-          const float d = 0.59;
-          const float e = 0.14;
-          return clamp((x * (a * x + b)) / (x * (c * x + d) + e), 0.0, 1.0);
-        }
 
         void main() {
           vec2 center = vUv - 0.5;
@@ -202,9 +197,10 @@ export class SceneManager {
           float vig = 1.0 - smoothstep(0.45, 0.95, dist) * (0.16 + uBoost * 0.10);
           col *= vig;
 
-          // Scene already ACES tone-mapped in WebGLRenderer -> clamp cleanly to sRGB
-          col = clamp(col, 0.0, 1.0);
+          // The scene target is linear. Map and encode exactly once, here.
           gl_FragColor = vec4(col, 1.0);
+          #include <tonemapping_fragment>
+          #include <colorspace_fragment>
         }
       `,
     });
@@ -217,25 +213,46 @@ export class SceneManager {
     this.postSceneComposite.add(new THREE.Mesh(quadGeo, this.matComposite));
   }
 
+  setSmoothMode(enabled) {
+    if (this.smoothMode === enabled) return;
+    this.smoothMode = enabled;
+    // Allocate the new attachments only when the user changes quality.
+    this.rtScene.dispose();
+    this.rtScene.samples = enabled ? 0 : this.maxSamples;
+    this.resize(window.innerWidth, window.innerHeight);
+  }
+
   resize(width, height) {
-    const dpr = Math.min(window.devicePixelRatio || 1, 2);
+    const dpr = this.smoothMode ? Math.min(window.devicePixelRatio || 1, 1) * 0.75
+      : Math.min(window.devicePixelRatio || 1, 2);
     this.camera.aspect = width / Math.max(1, height);
     this.camera.updateProjectionMatrix();
     this.renderer.setPixelRatio(dpr);
     this.renderer.setSize(width, height);
     const pw = Math.max(2, Math.floor(width * dpr));
     const ph = Math.max(2, Math.floor(height * dpr));
-    const hw = Math.max(2, Math.floor(pw * 0.5));
-    const hh = Math.max(2, Math.floor(ph * 0.5));
+    const hw = Math.max(2, Math.floor(pw / 3));
+    const hh = Math.max(2, Math.floor(ph / 3));
     this.rtScene.setSize(pw, ph);
     this.rtBloomA.setSize(hw, hh);
     this.rtBloomB.setSize(hw, hh);
   }
 
   clearWorld() {
-    while (this.worldRoot.children.length > 0) {
-      this.worldRoot.remove(this.worldRoot.children[0]);
-    }
+    // Geometries and materials belong to one world. TextureFactory and
+    // environment maps are shared across worlds and have separate lifetimes.
+    const geometries = new Set();
+    const materials = new Set();
+    this.worldRoot.traverse(obj => {
+      if (obj.isInstancedMesh) obj.dispose();
+      if (obj.geometry) geometries.add(obj.geometry);
+      if (Array.isArray(obj.material)) obj.material.forEach(m => materials.add(m));
+      else if (obj.material) materials.add(obj.material);
+    });
+    this.worldRoot.clear();
+    for (const geometry of geometries) geometry.dispose();
+    for (const material of materials) material.dispose();
+    this.updateScenery = null;
   }
 
   /**
@@ -337,49 +354,58 @@ export class SceneManager {
     this.hemiLight.groundColor.set(envCfg.hemiGround || '#29354d');
     this.hemiLight.intensity = envCfg.ambientIntensity ?? 0.95;
 
-    const applyTex = (tex, isImage = false) => {
-      tex.colorSpace = THREE.SRGBColorSpace;
-      tex.mapping = THREE.EquirectangularReflectionMapping;
-      if (isImage) {
-        // Mirrored horizontal wrap eliminates vertical skybox seam cleanly!
-        tex.wrapS = THREE.MirroredRepeatWrapping;
-        tex.wrapT = THREE.ClampToEdgeWrapping;
-        tex.repeat.set(2, 1);
-      }
-      this.skyDome.material.map = tex;
-      this.skyDome.material.needsUpdate = true;
+    const garage = key === 'garage';
+    const highway = key === 'highway';
+    this.renderer.toneMappingExposure = garage ? 0.72 : highway ? 0.95 : 0.91;
+    this.matComposite.uniforms.uBloomStrength.value = garage ? 0.047 : 0.055;
+    this.scene.environmentIntensity = highway ? 0.70 : 1;
+    this.rimFillLight.intensity = highway ? 0.45 : 0.75;
+    // A PMREM also needs a floating-point color attachment. Keep a diffuse
+    // fill on devices where only the 8-bit path is supported.
+    if (!this.hdr) this.hemiLight.intensity += 0.65;
+    this.currentEnvKey = key;
 
-      if (!this.envCache.has(key + '_pmrem')) {
-        const rt = this.pmrem.fromEquirectangular(tex);
-        this.envCache.set(key + '_pmrem', rt);
+    const bind = (map, photo) => {
+      map.colorSpace = THREE.SRGBColorSpace;
+      if (photo) {
+        map.wrapS = THREE.MirroredRepeatWrapping;
+        map.wrapT = THREE.ClampToEdgeWrapping;
+        // The coast artwork is a landscape with its horizon near the bottom.
+        // Map that line to the equator and close the azimuth with four panels.
+        if (highway) {
+          map.repeat.set(4, 3.68);
+          map.offset.set(0.32, 0.049 - 3.68 / 2);
+        } else {
+          map.repeat.set(2, 1);
+        }
       }
-      this.scene.environment = this.envCache.get(key + '_pmrem').texture;
+      const prev = this.envCache.get(key);
+      const target = this.hdr ? this.pmrem.fromEquirectangular(map) : null;
+      this.envCache.set(key, { map, target, photo });
+      if (prev) {
+        prev.target?.dispose();
+        prev.map.dispose();
+      }
     };
 
-    // Apply crisp procedural baseline immediately (zero black frames!), then upgrade with AI panorama if present
-    const fallbackTex = this._makeProceduralSkyTexture(envCfg.theme || key);
-    applyTex(fallbackTex, false);
-
-    if (envCfg.skyFile) {
-      if (this.skyTexCache.has(envCfg.skyFile)) {
-        applyTex(this.skyTexCache.get(envCfg.skyFile), true);
-      } else {
-        this.texLoader.load(
-          envCfg.skyFile,
-          (loadedTex) => {
-            this.skyTexCache.set(envCfg.skyFile, loadedTex);
-            // Only apply if still on same environment
-            if (this.currentEnvKey === key) {
-              this.envCache.delete(key + '_pmrem');
-              applyTex(loadedTex, true);
-            }
-          },
-          undefined,
-          () => { /* keep clean procedural sky */ }
-        );
-      }
+    const activate = () => {
+      const env = this.envCache.get(key);
+      this.scene.environment = env.target?.texture ?? null;
+      this.skyDome.material.map = env.map;
+      this.skyDome.material.needsUpdate = true;
+    };
+    if (!this.envCache.has(key)) {
+      bind(this._makeProceduralSkyTexture(envCfg.theme || key), false);
     }
-    this.currentEnvKey = key;
+    activate();
+    if (envCfg.skyFile && !this.envCache.get(key).photo && !this.skyLoads.has(key)) {
+      this.skyLoads.set(key, true);
+      this.texLoader.load(envCfg.skyFile, map => {
+        this.skyLoads.delete(key);
+        bind(map, true);
+        if (this.currentEnvKey === key) activate();
+      }, undefined, () => this.skyLoads.delete(key));
+    }
   }
 
   /**
@@ -398,6 +424,9 @@ export class SceneManager {
       hemiGround: '#2a3c5f',
       ambientIntensity: 1.55,
     });
+    this.skyDome.position.set(0, 0, 0);
+    this.camera.fov = 53;
+    this.camera.updateProjectionMatrix();
     this.sunLight.position.set(8, 15, 14);
     this.sunLight.target.position.set(0, 0.6, 0);
 
@@ -498,7 +527,8 @@ export class SceneManager {
     const hw = this.rtBloomA.width;
     const hh = this.rtBloomA.height;
 
-    // 1. Render main 3D scene into HDR multisampled render target
+    this.updateScenery?.(this.camera.position);
+    // 1. Render main 3D scene into the linear scene target
     this.renderer.setRenderTarget(this.rtScene);
     this.renderer.render(this.scene, this.camera);
 
@@ -507,18 +537,16 @@ export class SceneManager {
     this.renderer.setRenderTarget(this.rtBloomA);
     this.renderer.render(this.postSceneBright, this.postCam);
 
-    // 3. Separable Gaussian Blur (2 iterations H+V for silky wide halo)
-    for (let pass = 0; pass < 2; pass++) {
-      this.matBlur.uniforms.tDiffuse.value = this.rtBloomA.texture;
-      this.matBlur.uniforms.uDirection.value.set(1.6 / hw, 0);
-      this.renderer.setRenderTarget(this.rtBloomB);
-      this.renderer.render(this.postSceneBlur, this.postCam);
+    // 3. Separable Gaussian Blur (one H/V pair at one-third resolution)
+    this.matBlur.uniforms.tDiffuse.value = this.rtBloomA.texture;
+    this.matBlur.uniforms.uDirection.value.set(1.45 / hw, 0);
+    this.renderer.setRenderTarget(this.rtBloomB);
+    this.renderer.render(this.postSceneBlur, this.postCam);
 
-      this.matBlur.uniforms.tDiffuse.value = this.rtBloomB.texture;
-      this.matBlur.uniforms.uDirection.value.set(0, 1.6 / hh);
-      this.renderer.setRenderTarget(this.rtBloomA);
-      this.renderer.render(this.postSceneBlur, this.postCam);
-    }
+    this.matBlur.uniforms.tDiffuse.value = this.rtBloomB.texture;
+    this.matBlur.uniforms.uDirection.value.set(0, 1.45 / hh);
+    this.renderer.setRenderTarget(this.rtBloomA);
+    this.renderer.render(this.postSceneBlur, this.postCam);
 
     // 4. Composite final frame to screen with ACES + Bloom + Nitro Speedlines
     this.matComposite.uniforms.tScene.value = this.rtScene.texture;

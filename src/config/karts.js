@@ -5,7 +5,7 @@ export const KARTS = [
     name: '尖锋 · VANGUARD X',
     shortName: '尖锋',
     role: '全能均衡 · 竞速标杆',
-    desc: '经典 F1 楔形锐鼻硬派战车，锋利多面体导流车头配双层空气动力尾翼与三联折叠推进器。转向沉稳精准、最佳化漂移集气高效，全赛道通吃。',
+    desc: '01 号车手驾驶的蓝白开轮赛车。轻打方向就能贴弯，漂移集气快。按下氮气，双翼外展，三联喷口同时点火。',
     palette: {
       primary: '#f5f8fc',
       secondary: '#1d4ed8',
