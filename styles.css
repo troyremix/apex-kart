@@ -985,9 +985,9 @@ html, body, #app {
 }
 
 .callout-stack {
-  position: absolute;
-  top: 24%;
-  right: 40px;
+  /* Flow below the live standings and controls at every viewport height. */
+  width: max-content;
+  max-width: 35vw;
   display: flex;
   flex-direction: column;
   align-items: flex-end;
