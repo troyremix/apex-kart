@@ -1,0 +1,346 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>极速漂移 · APEX KART</title>
+  <link rel="stylesheet" href="./styles.css" />
+  <script type="importmap">
+    {
+      "imports": {
+        "three": "./vendor/three.module.min.js"
+      }
+    }
+  </script>
+</head>
+<body>
+  <div id="app">
+    <canvas id="game-canvas"></canvas>
+
+    <!-- Garage / Menu Overlay -->
+    <div id="menu-overlay" class="screen-layer active">
+      <header class="top-bar">
+        <div class="brand-lockup">
+          <div class="brand-badge">APEX</div>
+          <div>
+            <h1 class="brand-title">极速漂移 <span>APEX KART</span></h1>
+            <p class="brand-sub">纯正跑跑竞速手感 · 6大立体赛道 · 变形氮气赛车</p>
+          </div>
+        </div>
+        <nav class="tab-switch">
+          <button id="tab-garage" class="tab-btn active" data-tab="garage">3D 车库展厅</button>
+          <button id="tab-tracks" class="tab-btn" data-tab="tracks">选择赛道</button>
+        </nav>
+        <div class="top-actions">
+          <button id="btn-sound-menu" class="icon-pill" title="切换音效/BGM">🔊 音效: 开</button>
+          <button id="btn-help" class="icon-pill" title="操作指南">⌨ 技巧说明</button>
+        </div>
+      </header>
+
+      <!-- Garage Panel -->
+      <section id="panel-garage" class="menu-panel active">
+        <div class="garage-left">
+          <div class="panel-heading">选择你的战车 <span class="badge-count">6 辆原创变形车</span></div>
+          <div id="kart-list" class="kart-list"></div>
+        </div>
+
+        <div class="garage-center-controls">
+          <div class="garage-hint">鼠标左右拖动 360° 旋转赏车 · 滚轮缩放</div>
+          <div class="garage-preview-btns">
+            <button id="btn-preview-boost" class="ghost-btn">⚡ 试喷展翼预览</button>
+            <button id="btn-next-tracks" class="primary-btn">下一步：选赛道 →</button>
+          </div>
+        </div>
+
+        <aside class="garage-right glass-card">
+          <div class="kart-spec-header">
+            <div>
+              <div id="spec-tag" class="spec-role">全能均衡 · 竞速标杆</div>
+              <h2 id="spec-name" class="spec-title">尖锋 · VANGUARD X</h2>
+            </div>
+            <div id="spec-code" class="spec-code">V-01</div>
+          </div>
+          <p id="spec-desc" class="spec-desc"></p>
+
+          <div class="radar-wrap">
+            <canvas id="radar-canvas" width="230" height="190"></canvas>
+            <div id="stat-bars" class="stat-bars"></div>
+          </div>
+
+          <div class="skill-card passive">
+            <div class="skill-label">被动特性</div>
+            <div id="spec-passive-name" class="skill-name"></div>
+            <div id="spec-passive-desc" class="skill-desc"></div>
+          </div>
+          <div class="skill-card active-skill">
+            <div class="skill-label">专属主动技能 · 按 [E] 释放</div>
+            <div id="spec-active-name" class="skill-name"></div>
+            <div id="spec-active-desc" class="skill-desc"></div>
+          </div>
+        </aside>
+      </section>
+
+      <!-- Track Selection Panel -->
+      <section id="panel-tracks" class="menu-panel">
+        <div class="tracks-main">
+          <div class="panel-heading">选择立体赛道 <span class="badge-count">6 张巧思地图</span></div>
+          <div id="track-grid" class="track-grid"></div>
+        </div>
+
+        <aside class="tracks-sidebar glass-card">
+          <div class="selected-track-preview">
+            <img id="track-detail-img" alt="赛道预览" />
+            <div class="track-detail-overlay">
+              <div id="track-detail-diff" class="track-stars">★☆☆☆☆</div>
+              <h2 id="track-detail-name">阳光海湾大道</h2>
+              <div id="track-detail-en" class="track-en">AZURE COASTLINE</div>
+            </div>
+          </div>
+
+          <p id="track-detail-desc" class="spec-desc"></p>
+          <div id="track-highlights" class="track-highlights"></div>
+          <div id="track-record-box" class="record-box"></div>
+
+          <div class="race-settings">
+            <div class="setting-row">
+              <label>赛事模式</label>
+              <div class="seg-group" id="mode-select">
+                <button class="seg-btn active" data-val="race">8车竞速</button>
+                <button class="seg-btn" data-val="gp">6关杯赛</button>
+                <button class="seg-btn" data-val="timetrial">计时幽灵</button>
+              </div>
+            </div>
+            <div class="setting-row">
+              <label>AI 强度</label>
+              <div class="seg-group" id="diff-select">
+                <button class="seg-btn" data-val="rookie">新手</button>
+                <button class="seg-btn active" data-val="pro">精英</button>
+                <button class="seg-btn" data-val="master">车神</button>
+              </div>
+            </div>
+            <div class="setting-row">
+              <label>圈数 / 手感</label>
+              <div class="seg-pair">
+                <div class="seg-group" id="laps-select">
+                  <button class="seg-btn" data-val="2">2圈</button>
+                  <button class="seg-btn active" data-val="3">3圈</button>
+                </div>
+                <div class="seg-group" id="assist-select">
+                  <button class="seg-btn active" data-val="pro">专业手动</button>
+                  <button class="seg-btn" data-val="assist">漂移辅助</button>
+                </div>
+              </div>
+            </div>
+          </div>
+
+          <div class="selected-kart-mini">
+            <span>出战赛车：</span>
+            <strong id="mini-kart-name">尖锋 · VANGUARD X</strong>
+            <button id="btn-back-garage" class="link-btn">更换</button>
+          </div>
+
+          <button id="btn-start-race" class="start-race-btn">
+            <span>🏁 立即发车</span>
+            <small>READY TO DRIFT</small>
+          </button>
+        </aside>
+      </section>
+    </div>
+
+    <!-- In-Race HUD -->
+    <div id="hud-overlay" class="screen-layer">
+      <div class="hud-top-left">
+        <div class="pos-badge">
+          <span id="hud-pos-num" class="pos-num">1</span>
+          <span id="hud-pos-suffix" class="pos-suffix">ST</span>
+          <span id="hud-pos-total" class="pos-total">/8</span>
+        </div>
+        <div class="lap-time-box">
+          <div class="lap-row">
+            <span class="hud-label">LAP</span>
+            <strong id="hud-lap">1 / 3</strong>
+          </div>
+          <div class="time-row">
+            <span class="hud-label">TIME</span>
+            <strong id="hud-time">00:00.00</strong>
+          </div>
+          <div id="hud-ghost-delta" class="ghost-delta hidden"></div>
+        </div>
+      </div>
+
+      <div class="hud-top-center">
+        <div id="hud-track-banner" class="hud-track-banner"></div>
+        <div id="hud-wrong-way" class="wrong-way hidden">⚠ 逆行！请调头</div>
+      </div>
+
+      <div class="hud-top-right">
+        <div id="hud-standings" class="mini-standings"></div>
+        <div class="hud-quick-actions">
+          <button id="btn-hud-cam" class="hud-chip" title="切换镜头 [C]">📷 视角 [C]</button>
+          <button id="btn-hud-sound" class="hud-chip" title="音效开关 [M]">🔊 [M]</button>
+          <button id="btn-hud-pause" class="hud-chip" title="暂停 [ESC]">⏸ [ESC]</button>
+        </div>
+      </div>
+
+      <!-- Center Countdown & Tech Callouts -->
+      <div id="hud-countdown" class="countdown-banner hidden">3</div>
+      <div id="hud-start-hint" class="start-hint hidden">提示：在 <strong>GO!</strong> 亮起瞬间按下 <strong>W / ↑</strong> 触发超级起步！</div>
+      <div id="hud-callout-stack" class="callout-stack"></div>
+
+      <!-- Bottom Left Minimap -->
+      <div class="hud-bottom-left">
+        <div class="minimap-frame">
+          <canvas id="minimap-canvas" width="204" height="204"></canvas>
+          <div id="hud-surface-tag" class="surface-tag">标准柏油</div>
+        </div>
+      </div>
+
+      <!-- Bottom Center Nitro + Skill Dock -->
+      <div class="hud-bottom-center">
+        <div class="skill-dock" id="hud-skill-dock">
+          <svg class="skill-ring" viewBox="0 0 64 64">
+            <circle class="ring-bg" cx="32" cy="32" r="27"></circle>
+            <circle id="hud-skill-arc" class="ring-fill" cx="32" cy="32" r="27"></circle>
+          </svg>
+          <div class="skill-key">E</div>
+          <div id="hud-skill-label" class="skill-mini-name">锋刃超载</div>
+        </div>
+
+        <div class="nitro-dock">
+          <div class="nitro-slots">
+            <div id="nitro-slot-0" class="nitro-bottle"><span>N2O</span></div>
+            <div id="nitro-slot-1" class="nitro-bottle"><span>N2O</span></div>
+            <div class="nitro-key-hint">[SPACE / CTRL]</div>
+          </div>
+          <div class="nitro-gauge-bar">
+            <div id="hud-nitro-fill" class="nitro-gauge-fill"></div>
+            <div id="hud-nitro-active" class="nitro-active-glow"></div>
+          </div>
+          <div class="draft-bar-wrap">
+            <span class="draft-label">尾流 DRAFT</span>
+            <div class="draft-bar"><div id="hud-draft-fill" class="draft-fill"></div></div>
+          </div>
+        </div>
+      </div>
+
+      <!-- Bottom Right Speedometer -->
+      <div class="hud-bottom-right">
+        <div class="speedo-card">
+          <div id="hud-chain-badge" class="chain-badge hidden">连漂 CHAIN x2</div>
+          <div class="speed-readout">
+            <span id="hud-speed">0</span>
+            <small>KM/H</small>
+          </div>
+          <div class="rpm-strip">
+            <div id="hud-rpm-fill" class="rpm-fill"></div>
+          </div>
+          <div id="hud-boost-state" class="boost-state">GRIP</div>
+        </div>
+      </div>
+    </div>
+
+    <!-- Pause Modal -->
+    <div id="pause-modal" class="modal-backdrop hidden">
+      <div class="modal-card glass-card">
+        <h2>比赛暂停</h2>
+        <div class="setting-row">
+          <label>漂移手感模式</label>
+          <div class="seg-group" id="pause-assist-select">
+            <button class="seg-btn active" data-val="pro">专业手动</button>
+            <button class="seg-btn" data-val="assist">漂移辅助</button>
+          </div>
+        </div>
+        <div class="controls-mini-grid">
+          <div><kbd>W/A/S/D</kbd> 或 <kbd>方向键</kbd> 驾驶</div>
+          <div><kbd>Shift</kbd> 漂移 / 断位拉正</div>
+          <div><kbd>Space</kbd> / <kbd>Ctrl</kbd> 释放氮气</div>
+          <div><kbd>E</kbd> 车辆专属技能</div>
+          <div><kbd>C</kbd> 切换视角 · <kbd>B</kbd> 后视镜</div>
+          <div><kbd>R</kbd> 手动复位回赛道</div>
+        </div>
+        <div class="modal-actions">
+          <button id="btn-resume" class="primary-btn">继续比赛</button>
+          <button id="btn-restart" class="ghost-btn">重新发车</button>
+          <button id="btn-quit-menu" class="ghost-btn danger">返回大厅</button>
+        </div>
+      </div>
+    </div>
+
+    <!-- Help Modal -->
+    <div id="help-modal" class="modal-backdrop hidden">
+      <div class="modal-card glass-card help-card">
+        <h2>🏁 跑跑卡丁车核心技巧与键位</h2>
+        <div class="help-columns">
+          <div>
+            <h3>基础键位</h3>
+            <ul>
+              <li><kbd>W / ↑</kbd> 油门 &amp; 小喷触发</li>
+              <li><kbd>A / D</kbd> 或 <kbd>← / →</kbd> 转向</li>
+              <li><kbd>S / ↓</kbd> 刹车 / 倒车</li>
+              <li><kbd>Shift</kbd> 起漂 / 断位拉正</li>
+              <li><kbd>Space</kbd> 或 <kbd>Ctrl</kbd> 释放 N2O 氮气</li>
+              <li><kbd>E</kbd> 触发赛车专属技能（满能量可用）</li>
+              <li><kbd>C</kbd> 三档跟随视角 · <kbd>B</kbd> 后视镜 · <kbd>R</kbd> 复位</li>
+            </ul>
+          </div>
+          <div>
+            <h3>进阶高阶技巧</h3>
+            <ul>
+              <li><strong>超级起步</strong>：倒计时 <code>GO!</code> 瞬间按下油门，立刻蓝色强喷。</li>
+              <li><strong>最佳化漂移</strong>：控制滑移角在黄金区，轮胎冒<strong>蓝色火花</strong>，集气最快掉速最低。</li>
+              <li><strong>拖漂</strong>：高速或氮气态轻点 Shift 入弯后松开 Shift，顺滑贴弯大集气。</li>
+              <li><strong>小喷 / 断位双喷</strong>：漂移结束拉正瞬间轻点油门出小喷；漂移中反打方向 + 点 Shift 强行拉正可连按两次油门触发<strong>断位双喷</strong>！</li>
+              <li><strong>连漂 CHAIN</strong>：在小喷加速期间紧接下一次入弯起漂，叠加连漂层数与集气增益。</li>
+              <li><strong>氮气延续</strong>：先按小喷或落地喷的同时开氮气，可突破常规氮气极速上限！</li>
+            </ul>
+          </div>
+        </div>
+        <div class="modal-actions">
+          <button id="btn-close-help" class="primary-btn">我知道了</button>
+        </div>
+      </div>
+    </div>
+
+    <!-- Finish / Results Modal -->
+    <div id="results-modal" class="modal-backdrop hidden">
+      <div class="modal-card glass-card results-card">
+        <div class="results-header">
+          <div>
+            <div id="res-subtitle" class="spec-role">RACE COMPLETE</div>
+            <h2 id="res-title">第 1 名 · 冠军冲线！</h2>
+          </div>
+          <div id="res-new-record" class="record-pill hidden">🏆 NEW BEST RECORD!</div>
+        </div>
+
+        <div class="results-summary-grid">
+          <div class="sum-box"><span>总用时</span><strong id="res-total-time">--</strong></div>
+          <div class="sum-box"><span>最快单圈</span><strong id="res-best-lap">--</strong></div>
+          <div class="sum-box"><span>最高时速</span><strong id="res-top-speed">--</strong></div>
+          <div class="sum-box"><span>最大连漂</span><strong id="res-max-chain">--</strong></div>
+          <div class="sum-box"><span>氮气释放</span><strong id="res-nitros">--</strong></div>
+        </div>
+
+        <div id="res-table" class="results-table"></div>
+        <div id="res-gp-banner" class="gp-banner hidden"></div>
+
+        <div class="modal-actions">
+          <button id="btn-res-next" class="primary-btn hidden">下一站赛道 →</button>
+          <button id="btn-res-retry" class="primary-btn">再来一局</button>
+          <button id="btn-res-menu" class="ghost-btn">返回大厅</button>
+        </div>
+      </div>
+    </div>
+
+    <!-- Loading Splash -->
+    <div id="loading-overlay" class="loading-overlay hidden">
+      <div class="loading-card">
+        <div class="loading-spinner"></div>
+        <h3 id="loading-title">正在构建立体赛道与高清材质...</h3>
+        <p id="loading-sub">APEX KART WebGL2 Engine</p>
+      </div>
+    </div>
+  </div>
+
+  <script type="module" src="./src/main.js"></script>
+</body>
+</html>
