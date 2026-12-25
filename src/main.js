@@ -517,10 +517,19 @@ class ApexKartGame {
     const camera = this.sceneMgr.camera;
     if (!this.garageFrame && this.menu.panelGarage.classList.contains('active')) {
       const rect = this.garageControls.getBoundingClientRect();
-      if (rect.width > 0) {
-        const center = rect.x + rect.width / 2;
-        camera.setViewOffset(innerWidth, innerHeight, innerWidth / 2 - center, 0, innerWidth, innerHeight);
-        this.garageFrame = Math.max(1, innerHeight * 0.91 / rect.width);
+      if (rect.width > 0 && rect.height > 0) {
+        if (innerWidth <= 900) {
+          // Stacked narrow showroom: center kart cleanly in the wide open upper stage above controls!
+          const stageCenterY = rect.top + Math.max(90, rect.height - 82) * 0.5;
+          const offsetY = innerHeight / 2 - stageCenterY;
+          camera.setViewOffset(innerWidth, innerHeight, 0, offsetY, innerWidth, innerHeight);
+          this.garageFrame = THREE.MathUtils.clamp(580 / Math.max(innerWidth, 420), 1.0, 1.38);
+        } else {
+          // Wide/medium desktop: center horizontally between side panels with bounded zoom so kart stays bold!
+          const centerX = rect.x + rect.width / 2;
+          camera.setViewOffset(innerWidth, innerHeight, innerWidth / 2 - centerX, 0, innerWidth, innerHeight);
+          this.garageFrame = THREE.MathUtils.clamp((innerHeight * 0.68) / Math.max(rect.width, 300), 1.0, 1.55);
+        }
       }
     }
     const r = this.garageOrbitDist * (this.garageFrame || 1);

@@ -77,14 +77,15 @@ html, body, #app {
 /* Top Bar */
 .top-bar {
   position: absolute;
-  top: 16px;
-  left: 22px;
-  right: 22px;
-  height: 64px;
+  top: 14px;
+  left: 20px;
+  right: 20px;
+  min-height: 60px;
   display: flex;
   align-items: center;
   justify-content: space-between;
-  padding: 0 20px;
+  gap: 10px;
+  padding: 6px 18px;
   background: rgba(9, 15, 30, 0.78);
   border: 1px solid rgba(110, 195, 255, 0.22);
   border-radius: 16px;
@@ -139,10 +140,11 @@ html, body, #app {
   border: none;
   background: transparent;
   color: var(--text-dim);
-  padding: 8px 20px;
+  padding: 8px 18px;
   border-radius: 9px;
   font-size: 14px;
   font-weight: 700;
+  white-space: nowrap;
   cursor: pointer;
   transition: all 0.2s;
 }
@@ -155,17 +157,19 @@ html, body, #app {
 
 .top-actions {
   display: flex;
-  gap: 10px;
+  gap: 8px;
+  flex-shrink: 0;
 }
 
 .icon-pill {
   background: rgba(255, 255, 255, 0.07);
   border: 1px solid rgba(255, 255, 255, 0.14);
   color: var(--text-main);
-  padding: 8px 14px;
+  padding: 7px 12px;
   border-radius: 10px;
   font-size: 13px;
   font-weight: 600;
+  white-space: nowrap;
   cursor: pointer;
   transition: all 0.18s;
 }
@@ -219,13 +223,16 @@ html, body, #app {
 
 /* Garage Panel */
 .garage-left {
-  width: 280px;
+  width: clamp(216px, 20vw, 268px);
+  max-height: 100%;
+  align-self: flex-start;
+  flex-shrink: 0;
   display: flex;
   flex-direction: column;
   background: linear-gradient(160deg, rgba(10, 18, 35, 0.8), rgba(7, 12, 24, 0.86));
   border: 1px solid var(--panel-border);
   border-radius: 18px;
-  padding: 14px;
+  padding: 13px;
   backdrop-filter: blur(14px);
 }
 
@@ -287,11 +294,13 @@ html, body, #app {
 
 .garage-center-controls {
   flex: 1;
+  min-width: 0;
+  align-self: stretch;
   display: flex;
   flex-direction: column;
   justify-content: flex-end;
   align-items: center;
-  padding-bottom: 12px;
+  padding-bottom: 10px;
   gap: 10px;
   pointer-events: none !important;
 }
@@ -303,24 +312,29 @@ html, body, #app {
 
 .garage-hint {
   font-size: 12px;
-  color: rgba(235, 245, 255, 0.78);
-  background: rgba(7, 13, 26, 0.55);
+  color: rgba(235, 245, 255, 0.82);
+  background: rgba(7, 13, 26, 0.6);
   padding: 5px 14px;
   border-radius: 99px;
   border: 1px solid rgba(255, 255, 255, 0.12);
+  white-space: nowrap;
+  text-align: center;
 }
 
 .garage-preview-btns {
   display: flex;
-  gap: 12px;
+  flex-wrap: nowrap;
+  justify-content: center;
+  gap: 10px;
 }
 
 .primary-btn, .ghost-btn {
   border: none;
-  padding: 11px 22px;
+  padding: 10px 18px;
   border-radius: 12px;
-  font-size: 14px;
+  font-size: 13.5px;
   font-weight: 800;
+  white-space: nowrap;
   cursor: pointer;
   transition: all 0.2s;
 }
@@ -354,12 +368,16 @@ html, body, #app {
 }
 
 .garage-right {
-  width: 370px;
-  padding: 16px 18px;
+  width: clamp(285px, 26vw, 355px);
+  max-height: 100%;
+  align-self: flex-start;
+  flex-shrink: 0;
+  padding: 15px 16px;
   display: flex;
   flex-direction: column;
   gap: 10px;
   overflow-y: auto;
+  overflow-x: hidden;
 }
 
 .kart-spec-header {
@@ -1499,4 +1517,227 @@ kbd {
 
 @keyframes spin {
   to { transform: rotate(360deg); }
+}
+
+/* ==================== RESPONSIVE LAYOUT ==================== */
+@media (max-width: 1180px) {
+  .top-bar {
+    padding: 6px 12px;
+  }
+  .brand-sub {
+    display: none;
+  }
+  .brand-title {
+    font-size: 16px;
+  }
+  .brand-title span {
+    font-size: 12.5px;
+  }
+  .tab-btn {
+    padding: 7px 13px;
+    font-size: 13px;
+  }
+  .icon-pill {
+    padding: 6px 10px;
+    font-size: 12px;
+  }
+  .menu-panel {
+    top: 86px;
+    left: 14px;
+    right: 14px;
+    bottom: 14px;
+  }
+  .menu-panel.active {
+    gap: 12px;
+  }
+  .garage-left {
+    width: 214px;
+    padding: 10px;
+  }
+  .kart-item {
+    padding: 8px 9px;
+    gap: 9px;
+  }
+  .kart-swatch {
+    width: 30px;
+    height: 30px;
+    border-radius: 8px;
+  }
+  .kart-item-title {
+    font-size: 12.5px;
+  }
+  .kart-item-sub {
+    font-size: 10.5px;
+  }
+  .garage-right {
+    width: 274px;
+    padding: 12px 13px;
+    gap: 8px;
+  }
+  .spec-title {
+    font-size: 18px;
+  }
+  .spec-desc {
+    font-size: 11.5px;
+  }
+  #radar-canvas {
+    width: 118px;
+    height: 102px;
+  }
+  .skill-card {
+    padding: 8px 10px;
+  }
+  .skill-name {
+    font-size: 13px;
+  }
+  .skill-desc {
+    font-size: 11px;
+  }
+  .garage-hint {
+    font-size: 11px;
+    padding: 4px 11px;
+  }
+  .primary-btn, .ghost-btn {
+    padding: 9px 14px;
+    font-size: 12.5px;
+  }
+  .track-grid {
+    grid-template-columns: repeat(2, 1fr);
+  }
+  .tracks-sidebar {
+    width: 320px;
+  }
+}
+
+@media (max-width: 900px) {
+  #menu-overlay.active {
+    display: flex;
+    flex-direction: column;
+    padding: 10px 12px 12px;
+    gap: 8px;
+  }
+  .top-bar {
+    position: static;
+    flex-shrink: 0;
+    flex-wrap: wrap;
+    min-height: 0;
+    padding: 7px 12px;
+    gap: 6px;
+  }
+  .brand-title span {
+    display: none;
+  }
+  .menu-panel {
+    position: static;
+    flex: 1;
+    min-height: 0;
+  }
+  /* Narrow split-pane / embedded browser: Showroom-first stacked layout so the 3D kart stays huge & centered! */
+  #panel-garage.active {
+    flex-direction: column;
+    justify-content: flex-end;
+    align-items: stretch;
+    gap: 8px;
+  }
+  .garage-center-controls {
+    order: 1;
+    flex: 1;
+    min-height: 220px;
+    padding-bottom: 2px;
+    gap: 7px;
+  }
+  .garage-left {
+    order: 2;
+    width: 100%;
+    align-self: stretch;
+    padding: 8px 10px;
+    border-radius: 14px;
+  }
+  .garage-left .panel-heading {
+    display: none;
+  }
+  .kart-list {
+    flex-direction: row;
+    overflow-x: auto;
+    overflow-y: hidden;
+    padding-right: 0;
+    padding-bottom: 2px;
+    gap: 8px;
+  }
+  .kart-item {
+    flex: 0 0 auto;
+    padding: 7px 10px;
+  }
+  .kart-item:hover {
+    transform: translateY(-2px);
+  }
+  .kart-item-sub {
+    display: none;
+  }
+  .garage-right {
+    order: 3;
+    width: 100%;
+    align-self: stretch;
+    max-height: 190px;
+    padding: 10px 12px;
+    gap: 7px;
+    border-radius: 14px;
+  }
+  .garage-right .spec-desc {
+    display: none;
+  }
+  .garage-right .radar-wrap {
+    padding: 6px 10px;
+  }
+  .garage-right #radar-canvas {
+    display: none;
+  }
+  .garage-right .stat-bars {
+    display: grid;
+    grid-template-columns: repeat(5, 1fr);
+    gap: 8px;
+  }
+  .garage-right .skill-card.passive {
+    display: none;
+  }
+
+  /* Tracks panel stacked cleanly */
+  #panel-tracks.active {
+    flex-direction: column;
+    gap: 10px;
+  }
+  .tracks-main {
+    min-height: 0;
+    padding: 12px;
+  }
+  .tracks-sidebar {
+    width: 100%;
+    max-height: 46%;
+    padding: 12px;
+  }
+  .selected-track-preview {
+    height: 105px;
+  }
+
+  /* In-race HUD compact mode so minimap, nitro dock, and speedometer never overlap */
+  .hud-top-left, .hud-top-right, .hud-top-center {
+    top: 12px;
+  }
+  .hud-top-left { left: 12px; gap: 8px; }
+  .hud-top-right { right: 12px; }
+  .pos-badge { padding: 6px 12px; }
+  .pos-num { font-size: 34px; }
+  .lap-time-box { min-width: 128px; padding: 6px 10px; }
+  .mini-standings { width: 158px; }
+  .hud-bottom-left { bottom: 12px; left: 12px; }
+  #minimap-canvas { width: 126px; height: 126px; }
+  .hud-bottom-center { bottom: 14px; gap: 8px; }
+  .skill-dock { width: 54px; height: 54px; }
+  .skill-key { font-size: 16px; }
+  .nitro-dock { width: 210px; padding: 8px 10px; }
+  .nitro-bottle { width: 48px; height: 20px; font-size: 10px; }
+  .nitro-key-hint { display: none; }
+  .hud-bottom-right { bottom: 12px; right: 12px; }
+  .speedo-card { width: 142px; padding: 9px 12px; }
+  #hud-speed { font-size: 36px; }
 }
